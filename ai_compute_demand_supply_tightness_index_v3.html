@@ -1,0 +1,1713 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Compute Demand/Supply Tightness Index (v3 — Live)</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            canvas: '#0b0f17',
+            card: '#111827',
+            borderSubtle: '#1f2937',
+            nvidia: '#76b900',
+            extreme: '#ef4444',
+            tight: '#f97316',
+            balanced: '#eab308',
+            loose: '#22c55e',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Chart.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+</head>
+<body class="bg-[#0b0f17] text-slate-100 font-sans antialiased selection:bg-[#76b900]/30 selection:text-white min-h-screen">
+  <!-- Main Dashboard Container -->
+  <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+    <!-- =====================================================================
+         1. HEADER, LIVE STATUS BADGE & ACTION TOOLBAR
+    ====================================================================== -->
+    <header class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4 border-b border-[#1f2937] pb-6">
+      <div class="space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase bg-[#76b900]/15 text-[#76b900] border border-[#76b900]/35">
+            v3 &middot; RELIABILITY-ADJUSTED
+          </span>
+
+          <!-- Live Data Source Status Pill -->
+          <span id="dataSourceBadge" class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[#111827] text-amber-300 border border-amber-500/35">
+            <span id="dataSourceDot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="dataSourceText">Embedded Snapshot (Dec 5, 2026)</span>
+          </span>
+        </div>
+
+        <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          AI Compute Demand/Supply Tightness Index
+        </h1>
+        <p class="text-sm text-slate-400 max-w-3xl">
+          Cloud-tier weighted scarcity (5&times;/2&times;/1&times;) paired with 30-day observable momentum and a demoted Price-to-TCO anchor across 5 Nvidia datacenter GPUs.
+        </p>
+      </div>
+
+      <!-- Header Toolbar Buttons -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <!-- Refresh Live Data Button -->
+        <button
+          id="refreshLiveBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#76b900]/15 hover:bg-[#76b900]/25 text-[#76b900] border border-[#76b900]/40 transition-all cursor-pointer"
+        >
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span id="refreshBtnText">Refresh Live Data</span>
+        </button>
+
+        <!-- Load Local CSV -->
+        <button
+          id="openCsvModalBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#111827] hover:bg-slate-800 text-white border border-[#1f2937] hover:border-slate-600 transition-all cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5m0 0l5 5m-5-5v12" />
+          </svg>
+          Load Local CSV
+        </button>
+
+        <!-- Download Sample v3 CSV -->
+        <button
+          id="downloadSampleCsvBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#111827] hover:bg-slate-800 text-slate-200 border border-[#1f2937] hover:border-slate-600 transition-all cursor-pointer"
+        >
+          <svg class="w-4 h-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 14l5 5m0 0l5-5m-5 5V4" />
+          </svg>
+          Download Sample v3 CSV
+        </button>
+
+        <!-- Reset Defaults -->
+        <button
+          id="resetDefaultsBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-[#111827] hover:bg-slate-800 text-slate-300 hover:text-white border border-[#1f2937] transition-all cursor-pointer"
+        >
+          Reset Defaults
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-blocking Status Notification Banner -->
+    <div id="statusBanner" class="hidden rounded-xl px-4 py-3 text-sm border flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <span id="statusBannerDot" class="w-2 h-2 rounded-full"></span>
+        <span id="statusBannerMsg"></span>
+      </div>
+      <button id="dismissBannerBtn" type="button" class="text-xs opacity-75 hover:opacity-100 px-2 py-1 rounded-lg cursor-pointer">
+        Dismiss
+      </button>
+    </div>
+
+    <!-- =====================================================================
+         2. TOP KPI STRIP (4 CARDS)
+    ====================================================================== -->
+    <section aria-label="Key Performance Indicators" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <!-- KPI 1: Composite Tightness Index -->
+      <div class="rounded-2xl bg-gradient-to-br from-[#162033] via-[#111827] to-[#0d1320] border border-[#76b900]/45 p-5 flex flex-col justify-between gap-3 shadow-lg shadow-black/30">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#76b900]">Composite Tightness Index</span>
+          <span id="kpiRegimeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#f97316]/15 text-[#f97316] border border-[#f97316]/35">
+            Tight / Scarcity
+          </span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpiCompositeScore" class="text-4xl font-extrabold font-mono tracking-tight text-white">71.1</span>
+          <span class="text-sm font-mono text-slate-400">/ 100</span>
+          <span id="kpiCompositeWoW" class="ml-auto text-xs font-mono font-bold text-[#ef4444] bg-[#ef4444]/10 px-2 py-0.5 rounded-md">+3.9 pts WoW</span>
+        </div>
+        <div class="pt-2.5 border-t border-[#1f2937] text-xs text-slate-400 flex items-center justify-between">
+          <span id="kpiModeLabel">Cloud-Tier (5&times;/2&times;/1&times;)</span>
+          <span id="kpiDateLabel" class="font-mono text-slate-300">Dec 5, 2026</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Tightest Flagship SKU -->
+      <div class="rounded-2xl bg-[#111827] border border-[#1f2937] hover:border-[#ef4444]/45 transition-colors p-5 flex flex-col justify-between gap-3 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#ef4444]">Tightest Flagship SKU</span>
+          <span id="kpiB300Badge" class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#ef4444]/15 text-[#ef4444] border border-[#ef4444]/30">Extreme Tightness</span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-xl font-extrabold text-white">B300 (288GB)</span>
+          <span id="kpiB300Score" class="text-3xl font-extrabold font-mono text-[#ef4444]">88.8</span>
+        </div>
+        <div class="pt-2.5 border-t border-[#1f2937] text-xs text-slate-400 flex items-center justify-between">
+          <span>TCO: <strong id="kpiB300Tco" class="font-mono text-slate-200">1.94&times;</strong></span>
+          <span>P1 Tier Scarcity: <strong id="kpiB300P1" class="font-mono text-slate-200">93.6%</strong></span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Cloud-Tier Weighting Impact -->
+      <div class="rounded-2xl bg-[#111827] border border-[#1f2937] hover:border-[#38bdf8]/45 transition-colors p-5 flex flex-col justify-between gap-3 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#38bdf8]">Cloud-Tier Weighting Impact</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#38bdf8]/15 text-[#38bdf8] border border-[#38bdf8]/30">vs. Equal-Weighted</span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span id="kpiTierDelta" class="text-3xl font-extrabold font-mono text-white">+3.5 pts</span>
+          <span class="text-xs font-mono text-slate-400">on Composite</span>
+        </div>
+        <div class="pt-2.5 border-t border-[#1f2937] text-xs text-slate-400 flex items-center justify-between">
+          <span>B200 P1: <strong id="kpiB200TierDelta" class="font-mono text-slate-200">+11.2 pts</strong></span>
+          <span>B300 P1: <strong id="kpiB300TierDelta" class="font-mono text-slate-200">+6.8 pts</strong></span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Reliability Pillar Split -->
+      <div class="rounded-2xl bg-[#111827] border border-[#1f2937] hover:border-[#f97316]/45 transition-colors p-5 flex flex-col justify-between gap-3 shadow-lg shadow-black/20">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#f97316]">Reliability Pillar Split</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded-md bg-[#f97316]/15 text-[#f97316] border border-[#f97316]/30">P1 / P2 / P3</span>
+        </div>
+        <div class="flex items-baseline gap-2">
+          <span id="kpiPillarSplit" class="text-3xl font-extrabold font-mono tracking-tight text-white">50 / 30 / 20</span>
+          <span class="text-xs font-mono text-slate-400">%</span>
+        </div>
+        <div class="pt-2.5 border-t border-[#1f2937] text-xs text-slate-400">
+          <strong id="kpiObservablePct" class="text-slate-200 font-mono">80%</strong> Observable Market Signals &middot; <strong id="kpiAnchorPct" class="text-slate-200 font-mono">20%</strong> TCO Anchor
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         3. INTERACTIVE CONTROL BAR (CLOUD-TIER TOGGLE + DUAL SLIDERS)
+    ====================================================================== -->
+    <section class="rounded-2xl bg-[#111827] border border-[#1f2937] p-5 space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#1f2937]">
+        <div>
+          <h2 class="text-base font-bold text-white">Interactive Model Calibration</h2>
+          <p class="text-xs text-slate-400">
+            Toggle Cloud-Tier (5&times;/2&times;/1&times;) vs. Equal-Weighted (1&times;/1&times;/1&times;) or adjust auto-normalizing weights live.
+          </p>
+        </div>
+
+        <div class="inline-flex rounded-xl bg-[#0b0f17] p-1 border border-[#1f2937] shrink-0" role="group" aria-label="Cloud Weighting Mode">
+          <button data-cloudmode="tier" class="cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#76b900]/20 text-[#76b900] border border-[#76b900]/35 transition-colors cursor-pointer">
+            Cloud-Tier Weighted (5&times; / 2&times; / 1&times;)
+          </button>
+          <button data-cloudmode="equal" class="cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer">
+            Equal-Weighted (1&times; / 1&times; / 1&times;)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <!-- Generation Weight Sliders -->
+        <div class="xl:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Generation Weights (Auto-Normalized)</span>
+            <span class="text-[11px] font-mono text-slate-400">Default: 5 / 15 / 20 / 25 / 35%</span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#22c55e]">A100 80GB</span>
+                <span id="genLblA100" class="font-mono font-bold text-white">5.0%</span>
+              </div>
+              <input id="genSliderA100" type="range" min="0" max="100" value="5" class="w-full accent-[#22c55e] cursor-pointer" />
+            </div>
+
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#38bdf8]">H100 SXM</span>
+                <span id="genLblH100" class="font-mono font-bold text-white">15.0%</span>
+              </div>
+              <input id="genSliderH100" type="range" min="0" max="100" value="15" class="w-full accent-[#38bdf8] cursor-pointer" />
+            </div>
+
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#eab308]">H200</span>
+                <span id="genLblH200" class="font-mono font-bold text-white">20.0%</span>
+              </div>
+              <input id="genSliderH200" type="range" min="0" max="100" value="20" class="w-full accent-[#eab308] cursor-pointer" />
+            </div>
+
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#f97316]">B200</span>
+                <span id="genLblB200" class="font-mono font-bold text-white">25.0%</span>
+              </div>
+              <input id="genSliderB200" type="range" min="0" max="100" value="25" class="w-full accent-[#f97316] cursor-pointer" />
+            </div>
+
+            <div class="col-span-2 sm:col-span-1 rounded-xl bg-[#0b0f17] border border-[#ef4444]/35 p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#ef4444]">B300</span>
+                <span id="genLblB300" class="font-mono font-bold text-white">35.0%</span>
+              </div>
+              <input id="genSliderB300" type="range" min="0" max="100" value="35" class="w-full accent-[#ef4444] cursor-pointer" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Pillar Weight Sliders -->
+        <div class="xl:col-span-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Pillar Weights (Auto-Normalized)</span>
+            <span class="text-[11px] font-mono text-slate-400">Default: 50 / 30 / 20%</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#38bdf8]">P1 Scarcity</span>
+                <span id="pilLblP1" class="font-mono font-bold text-white">50.0%</span>
+              </div>
+              <input id="pilSliderP1" type="range" min="0" max="100" value="50" class="w-full accent-[#38bdf8] cursor-pointer" />
+            </div>
+
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#76b900]">P2 30D Mom.</span>
+                <span id="pilLblP2" class="font-mono font-bold text-white">30.0%</span>
+              </div>
+              <input id="pilSliderP2" type="range" min="0" max="100" value="30" class="w-full accent-[#76b900] cursor-pointer" />
+            </div>
+
+            <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-[#f97316]">P3 TCO Anchor</span>
+                <span id="pilLblP3" class="font-mono font-bold text-white">20.0%</span>
+              </div>
+              <input id="pilSliderP3" type="range" min="0" max="100" value="20" class="w-full accent-[#f97316] cursor-pointer" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         4. CHART 1 — WEEKLY TIGHTNESS INDEX TIME SERIES (FULL WIDTH)
+    ====================================================================== -->
+    <section class="rounded-2xl bg-[#111827] border border-[#1f2937] p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-lg font-bold text-white">Weekly Tightness Index Time Series</h2>
+            <span id="timeSeriesCountBadge" class="text-[11px] font-mono text-slate-400 bg-[#0b0f17] px-2.5 py-0.5 rounded-md border border-[#1f2937]">18 Weekly Points</span>
+          </div>
+          <p class="text-xs text-slate-400 mt-0.5">
+            Shaded regime bands: Loose (0–40), Balanced (40–60), Tight (60–80), Extreme (80–100).
+          </p>
+        </div>
+
+        <!-- Metric View Toggles -->
+        <div class="inline-flex flex-wrap rounded-xl bg-[#0b0f17] p-1 border border-[#1f2937] self-start xl:self-auto" role="group" aria-label="Chart 1 Metric Toggle">
+          <button data-metric-a="tightness" class="metric-a-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#76b900]/20 text-[#76b900] border border-[#76b900]/35 transition-colors cursor-pointer">
+            Composite Tightness (0–100)
+          </button>
+          <button data-metric-a="p1" class="metric-a-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer">
+            P1: Cloud-Tier Scarcity (%)
+          </button>
+          <button data-metric-a="p2" class="metric-a-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer">
+            P2: 30D Momentum (0–100)
+          </button>
+          <button data-metric-a="p3" class="metric-a-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer">
+            P3: Price-to-TCO Anchor (0–100)
+          </button>
+        </div>
+      </div>
+
+      <!-- Series Toggle Pills -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button data-series-a="COMPOSITE" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#76b900]/15 text-[#76b900] border border-[#76b900]/40 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#76b900]"></span>
+          Composite Index
+        </button>
+        <button data-series-a="B300" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#ef4444]/15 text-[#ef4444] border border-[#ef4444]/35 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#ef4444]"></span>
+          B300 (288GB)
+        </button>
+        <button data-series-a="B200" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#f97316]/15 text-[#f97316] border border-[#f97316]/35 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#f97316]"></span>
+          B200
+        </button>
+        <button data-series-a="H200" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#eab308]/15 text-[#eab308] border border-[#eab308]/35 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#eab308]"></span>
+          H200
+        </button>
+        <button data-series-a="H100" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#38bdf8]/15 text-[#38bdf8] border border-[#38bdf8]/35 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#38bdf8]"></span>
+          H100 SXM
+        </button>
+        <button data-series-a="A100" class="series-a-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#22c55e]/15 text-[#22c55e] border border-[#22c55e]/35 transition-all cursor-pointer">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#22c55e]"></span>
+          A100 80GB
+        </button>
+      </div>
+
+      <!-- Canvas -->
+      <div class="relative h-[370px] sm:h-[420px] w-full">
+        <canvas id="weeklyTimeSeriesChart"></canvas>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         5. TWO-COLUMN ANALYTICS ROW (CHART 2 + CHART 3)
+    ====================================================================== -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Chart 2: Pillar Decomposition Grouped Bar Chart -->
+      <div class="rounded-2xl bg-[#111827] border border-[#1f2937] p-5 sm:p-6 flex flex-col justify-between space-y-4">
+        <div class="space-y-1">
+          <h2 class="text-base sm:text-lg font-bold text-white">Pillar Decomposition by GPU</h2>
+          <p class="text-xs text-slate-400">
+            P1 Scarcity, P2 30D Momentum, P3 TCO Anchor, and Composite per SKU with dashed 60 (Tight) &amp; 80 (Extreme) lines.
+          </p>
+        </div>
+        <div class="relative h-[330px] w-full">
+          <canvas id="pillarBarChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: 12-Month Median Price vs. Breakeven TCO -->
+      <div class="rounded-2xl bg-[#111827] border border-[#1f2937] p-5 sm:p-6 flex flex-col justify-between space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div class="space-y-1">
+            <h2 class="text-base sm:text-lg font-bold text-white">12-Month Median Price vs. Breakeven TCO</h2>
+            <p class="text-xs text-slate-400">3Y TCO Anchors: A100 $1.35 &middot; H100 $2.20 &middot; H200 $3.25 &middot; B200 $4.70 &middot; B300 $5.60</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-[#0b0f17] p-1 border border-[#1f2937] shrink-0" role="group" aria-label="Chart 3 Mode">
+            <button data-mode-c="multiple" class="mode-c-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#f97316]/20 text-[#f97316] border border-[#f97316]/35 transition-colors cursor-pointer">
+              TCO Multiple (&times;)
+            </button>
+            <button data-mode-c="absolute" class="mode-c-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer">
+              Absolute $/GPU-hr
+            </button>
+          </div>
+        </div>
+        <div class="relative h-[330px] w-full">
+          <canvas id="tcoTrendChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         6. SORTABLE 5-GPU BREAKDOWN TABLE
+    ====================================================================== -->
+    <section class="rounded-2xl bg-[#111827] border border-[#1f2937] p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base sm:text-lg font-bold text-white">Reliability-Adjusted 5-GPU Breakdown</h2>
+          <p class="text-xs text-slate-400 mt-0.5">Click any column header to sort. Pinned COMPOSITE row recalculates live with all controls.</p>
+        </div>
+        <span id="tableDateBadge" class="text-xs font-mono text-slate-400 bg-[#0b0f17] px-3 py-1 rounded-lg border border-[#1f2937]">Dec 5, 2026</span>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-[#1f2937]">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-[#0b0f17] text-slate-400 text-[11px] uppercase tracking-wider border-b border-[#1f2937] select-none">
+              <th data-sort="name" class="sort-th py-3 px-3.5 font-semibold cursor-pointer hover:text-white">GPU <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="genWeight" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">Weight <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="tightness" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">Tightness <span class="sort-ind ml-0.5">&darr;</span></th>
+              <th data-sort="p1" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">P1 Scarcity (%) <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="p2" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">P2 30D Mom. <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="p3" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">P3 TCO Anchor <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="median" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">Median $/hr <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="tcoMult" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">TCO Multiple <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="move30d" class="sort-th py-3 px-2.5 font-semibold text-right cursor-pointer hover:text-white">30D Price &Delta; <span class="sort-ind ml-0.5"></span></th>
+              <th data-sort="regimeRank" class="sort-th py-3 px-3.5 font-semibold cursor-pointer hover:text-white">Regime <span class="sort-ind ml-0.5"></span></th>
+            </tr>
+          </thead>
+          <tbody id="breakdownBody" class="divide-y divide-[#1f2937]/80 bg-[#111827]"></tbody>
+          <tfoot id="breakdownFoot" class="bg-[#0e1524] border-t-2 border-[#76b900]/45 font-semibold"></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         7. COLLAPSIBLE METHODOLOGY & FASTGPU DATA PROVENANCE PANEL
+    ====================================================================== -->
+    <section class="rounded-2xl bg-[#111827] border border-[#1f2937] overflow-hidden">
+      <button
+        id="toggleMethodologyBtn"
+        type="button"
+        aria-expanded="false"
+        class="w-full flex items-center justify-between px-5 sm:px-6 py-4 text-left hover:bg-slate-800/40 transition-colors cursor-pointer"
+      >
+        <div class="flex items-center gap-2.5">
+          <span class="w-2 h-2 rounded-full bg-[#76b900]"></span>
+          <span class="text-sm sm:text-base font-bold text-white">Methodology &amp; FastGPU Data Provenance (<code class="font-mono text-[#76b900] text-xs">track_index.py</code> v3)</span>
+        </div>
+        <svg id="methodologyChevron" class="w-5 h-5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      <div id="methodologyBody" class="hidden px-5 sm:px-6 pb-6 pt-2 border-t border-[#1f2937] space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-300">
+          <!-- P1 -->
+          <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[#38bdf8]">P1: Cloud-Tier Scarcity (50%)</span>
+              <span class="font-mono text-[11px] text-slate-400">5&times; / 2&times; / 1&times;</span>
+            </div>
+            <p class="text-slate-400 leading-relaxed">
+              Evaluates every provider in <code class="font-mono text-slate-200">gpu-prices-current.csv</code>:
+              <strong class="text-white">5&times;</strong> Tier-1 hyperscalers &amp; mega-neoclouds (AWS, Azure, GCP, OCI, CoreWeave, Crusoe, Nebius, Lambda),
+              <strong class="text-white">2&times;</strong> Tier-2 enterprise neoclouds (Hyperstack, Together, RunPod, Vultr, FluidStack, GMI), and
+              <strong class="text-white">1&times;</strong> Tier-3 regional &amp; P2P marketplaces. Unlisted or out-of-stock providers count as 0% rentable.
+            </p>
+          </div>
+
+          <!-- P2 -->
+          <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[#76b900]">P2: 30D Momentum (30%)</span>
+              <span class="font-mono text-[11px] text-slate-400">100% Observable</span>
+            </div>
+            <p class="text-slate-400 leading-relaxed">
+              Blends <strong class="text-white">65%</strong> 30-day % change in <code class="font-mono text-slate-200">on_demand_median_usd_hr</code> (<code class="font-mono text-slate-200">gpu-price-fixings.csv</code>, frozen 07:00 UTC) + <strong class="text-white">35%</strong> inverted 30-day % change in <code class="font-mono text-slate-200">host_depth</code> (<code class="font-mono text-slate-200">gpu-availability-daily.csv</code>). Falls back to 100% price momentum when <code class="font-mono text-slate-200">host_depth</code> is unavailable.
+            </p>
+          </div>
+
+          <!-- P3 -->
+          <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[#f97316]">P3: Price-to-TCO Anchor (20%)</span>
+              <span class="font-mono text-[11px] text-slate-400">3Y Breakeven</span>
+            </div>
+            <p class="text-slate-400 leading-relaxed">
+              Maps <code class="font-mono text-slate-200">median_usd_hr / Breakeven TCO</code> onto 0–100 (1.0&times; &rarr; 30, 1.5&times; &rarr; 65, 2.0&times; &rarr; 95).
+              3-year breakeven TCO anchors (~75% utilization): A100 <span class="font-mono text-slate-200">$1.35</span>, H100 <span class="font-mono text-slate-200">$2.20</span>, H200 <span class="font-mono text-slate-200">$3.25</span>, B200 <span class="font-mono text-slate-200">$4.70</span>, B300 <span class="font-mono text-slate-200">$5.60</span>.
+            </p>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-400">
+          <span>Auto-fetched CSV schema (<code class="font-mono text-slate-200">data/tightness_index.csv</code>):</span>
+          <code class="font-mono text-[11px] text-[#76b900] break-all">date,gpu_model,weight,tightness_score,p1_tier_scarcity,p1_equal_scarcity,p2_momentum_30d,p3_tco_anchor,median_usd_hr,tco_multiple,price_30d_pct</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="pt-1 pb-4 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>AI Compute Demand/Supply Tightness Index (v3) &middot; Auto-Fetching GitHub Pages Dashboard</span>
+      <span>Data Source: FastGPU GPU Cloud Pricing Dataset (CC BY 4.0)</span>
+    </footer>
+  </div>
+
+  <!-- =====================================================================
+       LOCAL CSV UPLOAD MODAL
+  ====================================================================== -->
+  <div id="csvModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl bg-[#111827] border border-[#1f2937] p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-white">Load Local <code class="font-mono text-[#76b900]">tightness_index.csv</code></h3>
+          <p class="text-xs text-slate-400 mt-0.5">Manually inspect any v3 CSV generated by <code class="font-mono text-slate-300">track_index.py</code>.</p>
+        </div>
+        <button id="closeCsvModalBtn" type="button" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="rounded-xl bg-[#0b0f17] border border-[#1f2937] p-4 text-xs text-slate-300 space-y-1.5">
+        <p class="font-semibold text-slate-200">Expected v3 Columns:</p>
+        <code class="block font-mono text-[11px] text-[#76b900] break-all">date,gpu_model,weight,tightness_score,p1_tier_scarcity,p1_equal_scarcity,p2_momentum_30d,p3_tco_anchor,median_usd_hr,tco_multiple,price_30d_pct</code>
+      </div>
+
+      <label for="csvFileInput" class="flex flex-col items-center justify-center w-full h-36 rounded-xl border-2 border-dashed border-slate-700 hover:border-[#76b900]/70 bg-[#0b0f17]/70 hover:bg-[#0b0f17] transition-colors cursor-pointer p-4 text-center">
+        <svg class="w-8 h-8 text-[#76b900] mb-2" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+        </svg>
+        <span class="text-sm font-semibold text-white">Click to select tightness_index.csv</span>
+        <span class="text-xs text-slate-400 mt-1">100% client-side parsing &middot; No data leaves your browser</span>
+        <input id="csvFileInput" type="file" accept=".csv,text/csv" class="hidden" />
+      </label>
+
+      <div class="flex items-center justify-end">
+        <button id="cancelCsvModalBtn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       APPLICATION JAVASCRIPT
+  ====================================================================== -->
+  <script>
+    (function () {
+      'use strict';
+
+      // -----------------------------------------------------------------------
+      // 1. GPU METADATA & 3Y BREAKEVEN TCO ANCHORS (Matches track_index.py v3)
+      // -----------------------------------------------------------------------
+      const GPU_KEYS = ['A100', 'H100', 'H200', 'B200', 'B300'];
+      const GPU_META = {
+        A100: { name: 'A100 80GB', arch: 'Ampere', tco: 1.35, color: '#22c55e' },
+        H100: { name: 'H100 SXM', arch: 'Hopper', tco: 2.20, color: '#38bdf8' },
+        H200: { name: 'H200', arch: 'Hopper', tco: 3.25, color: '#eab308' },
+        B200: { name: 'B200', arch: 'Blackwell', tco: 4.70, color: '#f97316' },
+        B300: { name: 'B300 (288GB)', arch: 'Blackwell Ultra', tco: 5.60, color: '#ef4444' }
+      };
+
+      function pt(p1Tier, p1Equal, p2, p3, med, tco, move30d) {
+        return {
+          p1Tier,
+          p1Equal,
+          p2,
+          p3,
+          med,
+          tcoMult: Number((med / tco).toFixed(2)),
+          move30d
+        };
+      }
+
+      // 18-Week Embedded Baseline (Aug 4 – Dec 5, 2026)
+      // Exact Dec 5 calibration: Composite 71.1 (+3.9 WoW), B300 88.8 (1.94x TCO, 93.6% P1), Tier Impact +3.5 pts (+11.2 B200 P1)
+      const DEFAULT_WEEKLY = [
+        { date: '2026-08-04', label: 'Aug 4', milestone: 'FastGPU Launch',
+          A100: pt(26.5, 23.0, 50.0, 52.8, 1.82, 1.35, 1.1),
+          H100: pt(43.5, 39.2, 56.0, 73.6, 3.68, 2.20, 2.8),
+          H200: pt(53.0, 48.0, 58.0, 62.5, 4.88, 3.25, 3.4),
+          B200: pt(78.5, 67.3, 68.0, 72.3, 7.75, 4.70, 7.2),
+          B300: pt(91.0, 84.2, 74.0, 78.8, 9.80, 5.60, 11.5) },
+        { date: '2026-08-11', label: 'Aug 11', milestone: '',
+          A100: pt(26.2, 22.8, 50.5, 53.3, 1.83, 1.35, 1.2),
+          H100: pt(44.0, 39.6, 56.5, 74.5, 3.71, 2.20, 3.0),
+          H200: pt(53.5, 48.4, 58.8, 63.3, 4.92, 3.25, 3.6),
+          B200: pt(78.0, 66.8, 67.5, 73.1, 7.81, 4.70, 6.9),
+          B300: pt(91.4, 84.6, 75.0, 80.3, 9.93, 5.60, 12.1) },
+        { date: '2026-08-18', label: 'Aug 18', milestone: '',
+          A100: pt(26.0, 22.6, 50.0, 53.7, 1.84, 1.35, 1.0),
+          H100: pt(44.6, 40.1, 57.5, 75.4, 3.74, 2.20, 3.4),
+          H200: pt(54.0, 48.9, 59.5, 64.1, 4.96, 3.25, 3.9),
+          B200: pt(77.5, 66.3, 67.0, 73.9, 7.86, 4.70, 6.5),
+          B300: pt(91.8, 85.0, 76.0, 81.9, 10.07, 5.60, 12.8) },
+        { date: '2026-08-25', label: 'Aug 25', milestone: '',
+          A100: pt(25.8, 22.4, 49.5, 54.2, 1.85, 1.35, 0.8),
+          H100: pt(45.0, 40.5, 58.0, 76.3, 3.77, 2.20, 3.7),
+          H200: pt(54.4, 49.2, 60.2, 65.1, 5.01, 3.25, 4.2),
+          B200: pt(77.0, 65.8, 66.5, 74.7, 7.92, 4.70, 6.1),
+          B300: pt(92.2, 85.4, 77.0, 83.4, 10.20, 5.60, 13.4) },
+        { date: '2026-09-01', label: 'Sep 1', milestone: '',
+          A100: pt(25.6, 22.2, 49.5, 54.7, 1.86, 1.35, 0.6),
+          H100: pt(45.5, 40.9, 59.0, 77.2, 3.80, 2.20, 4.0),
+          H200: pt(54.8, 49.6, 61.0, 66.1, 5.06, 3.25, 4.5),
+          B200: pt(76.6, 65.4, 66.0, 75.4, 7.97, 4.70, 5.8),
+          B300: pt(92.6, 85.8, 78.0, 84.9, 10.33, 5.60, 14.0) },
+        { date: '2026-09-08', label: 'Sep 8', milestone: '',
+          A100: pt(25.4, 22.0, 49.0, 55.2, 1.87, 1.35, 0.4),
+          H100: pt(46.0, 41.4, 59.5, 78.1, 3.83, 2.20, 4.3),
+          H200: pt(55.2, 50.0, 61.5, 67.3, 5.12, 3.25, 4.8),
+          B200: pt(76.2, 65.0, 65.5, 76.1, 8.02, 4.70, 5.6),
+          B300: pt(93.0, 86.2, 79.0, 86.3, 10.45, 5.60, 14.6) },
+        { date: '2026-09-15', label: 'Sep 15', milestone: '',
+          A100: pt(25.2, 21.8, 48.5, 55.7, 1.88, 1.35, 0.2),
+          H100: pt(46.5, 41.9, 60.5, 79.0, 3.86, 2.20, 4.6),
+          H200: pt(55.5, 50.3, 62.2, 68.5, 5.18, 3.25, 5.1),
+          B200: pt(75.8, 64.6, 65.0, 76.7, 8.06, 4.70, 5.4),
+          B300: pt(93.4, 86.6, 80.0, 87.7, 10.57, 5.60, 15.1) },
+        { date: '2026-09-22', label: 'Sep 22', milestone: '',
+          A100: pt(25.0, 21.6, 48.0, 56.2, 1.89, 1.35, 0.0),
+          H100: pt(46.8, 42.2, 61.0, 79.8, 3.89, 2.20, 4.9),
+          H200: pt(55.8, 50.6, 62.8, 69.5, 5.23, 3.25, 5.4),
+          B200: pt(75.5, 64.3, 64.5, 77.2, 8.10, 4.70, 5.2),
+          B300: pt(93.8, 87.0, 81.0, 89.0, 10.68, 5.60, 15.6) },
+        { date: '2026-09-29', label: 'Sep 29', milestone: '',
+          A100: pt(24.9, 21.5, 47.8, 56.6, 1.90, 1.35, -0.2),
+          H100: pt(47.2, 42.6, 61.5, 80.7, 3.92, 2.20, 5.2),
+          H200: pt(56.0, 50.8, 63.4, 70.7, 5.29, 3.25, 5.7),
+          B200: pt(75.2, 64.0, 64.0, 77.7, 8.13, 4.70, 5.0),
+          B300: pt(94.2, 87.4, 82.0, 90.2, 10.78, 5.60, 16.0) },
+        { date: '2026-10-06', label: 'Oct 6', milestone: '',
+          A100: pt(24.8, 21.4, 47.5, 57.1, 1.91, 1.35, -0.4),
+          H100: pt(47.8, 43.2, 62.5, 81.6, 3.95, 2.20, 5.6),
+          H200: pt(56.4, 51.2, 64.2, 71.9, 5.35, 3.25, 6.0),
+          B200: pt(75.0, 63.8, 63.8, 78.2, 8.17, 4.70, 5.1),
+          B300: pt(94.6, 87.8, 83.0, 91.5, 10.89, 5.60, 16.4) },
+        { date: '2026-10-12', label: 'Oct 12', milestone: 'B300 Peak Squeeze',
+          A100: pt(24.6, 21.2, 47.2, 57.6, 1.92, 1.35, -0.5),
+          H100: pt(48.2, 43.6, 63.0, 82.5, 3.98, 2.20, 5.9),
+          H200: pt(56.8, 51.6, 64.8, 73.1, 5.41, 3.25, 6.3),
+          B200: pt(74.8, 63.6, 63.5, 78.8, 8.21, 4.70, 5.2),
+          B300: pt(95.0, 88.2, 83.5, 92.8, 11.01, 5.60, 16.8) },
+        { date: '2026-10-20', label: 'Oct 20', milestone: '',
+          A100: pt(24.5, 21.1, 47.0, 58.1, 1.93, 1.35, -0.7),
+          H100: pt(46.0, 41.4, 61.0, 81.9, 3.96, 2.20, 5.1),
+          H200: pt(55.4, 50.2, 63.5, 72.9, 5.40, 3.25, 5.8),
+          B200: pt(73.8, 62.6, 61.5, 78.4, 8.18, 4.70, 4.5),
+          B300: pt(93.8, 87.0, 80.5, 92.2, 10.95, 5.60, 15.2) },
+        { date: '2026-10-27', label: 'Oct 27', milestone: '',
+          A100: pt(24.4, 21.0, 46.8, 58.6, 1.94, 1.35, -0.9),
+          H100: pt(44.2, 39.6, 59.5, 81.3, 3.94, 2.20, 4.6),
+          H200: pt(54.2, 49.0, 62.5, 72.7, 5.39, 3.25, 5.4),
+          B200: pt(73.0, 61.8, 60.0, 78.0, 8.15, 4.70, 4.0),
+          B300: pt(92.8, 86.0, 78.0, 91.6, 10.90, 5.60, 14.0) },
+        { date: '2026-11-03', label: 'Nov 3', milestone: '',
+          A100: pt(24.2, 20.8, 46.5, 59.1, 1.95, 1.35, -1.1),
+          H100: pt(42.5, 38.0, 58.0, 80.7, 3.92, 2.20, 4.2),
+          H200: pt(53.0, 47.9, 61.8, 72.5, 5.38, 3.25, 5.0),
+          B200: pt(72.2, 61.0, 58.8, 77.6, 8.12, 4.70, 3.6),
+          B300: pt(92.0, 85.2, 76.0, 91.0, 10.85, 5.60, 13.1) },
+        { date: '2026-11-10', label: 'Nov 10', milestone: '',
+          A100: pt(24.0, 20.6, 46.2, 59.5, 1.96, 1.35, -1.2),
+          H100: pt(41.2, 36.7, 56.8, 80.1, 3.90, 2.20, 3.8),
+          H200: pt(52.0, 46.9, 61.0, 72.3, 5.37, 3.25, 4.7),
+          B200: pt(71.5, 60.3, 57.5, 77.2, 8.09, 4.70, 3.2),
+          B300: pt(91.4, 84.6, 74.5, 90.6, 10.81, 5.60, 12.4) },
+        { date: '2026-11-17', label: 'Nov 17', milestone: '',
+          A100: pt(23.8, 20.4, 45.8, 60.0, 1.97, 1.35, -1.4),
+          H100: pt(40.0, 35.5, 55.5, 79.5, 3.88, 2.20, 3.4),
+          H200: pt(51.2, 46.1, 60.2, 72.1, 5.36, 3.25, 4.4),
+          B200: pt(71.0, 59.8, 56.2, 77.0, 8.08, 4.70, 2.9),
+          B300: pt(90.8, 84.0, 73.0, 90.2, 10.78, 5.60, 11.8) },
+        { date: '2026-11-24', label: 'Nov 24', milestone: 'Brief Retail Slack Dip',
+          A100: pt(23.5, 20.0, 45.0, 60.0, 1.97, 1.35, -1.8),
+          H100: pt(38.2, 33.8, 46.5, 77.8, 3.82, 2.20, 2.9),
+          H200: pt(49.2, 44.2, 56.5, 72.5, 5.38, 3.25, 4.1),
+          B200: pt(69.8, 58.6, 47.2, 78.0, 8.15, 4.70, 2.4),
+          B300: pt(90.6, 83.8, 70.5, 89.8, 10.75, 5.60, 11.0) },
+        { date: '2026-12-05', label: 'Dec 5', milestone: 'Hyperstack/Crusoe Rate Hikes',
+          A100: pt(24.5, 21.0, 48.0, 60.6, 1.99, 1.35, -1.5),
+          H100: pt(41.2, 36.8, 61.5, 78.1, 3.83, 2.20, 4.8),
+          H200: pt(51.8, 46.8, 65.0, 74.2, 5.46, 3.25, 6.2),
+          B200: pt(72.4, 61.2, 62.5, 82.0, 8.45, 4.70, 5.4),
+          B300: pt(93.6, 86.8, 78.5, 92.3, 10.86, 5.60, 14.2) }
+      ];
+
+      // 13 Monthly Points (Dec 2025 – Dec 2026) for Chart 3
+      const MONTHLY_PRICES = {
+        labels: ['Dec 25', 'Jan 26', 'Feb 26', 'Mar 26', 'Apr 26', 'May 26', 'Jun 26', 'Jul 26', 'Aug 26', 'Sep 26', 'Oct 26', 'Nov 26', 'Dec 26'],
+        A100: [1.68, 1.70, 1.73, 1.75, 1.78, 1.80, 1.83, 1.86, 1.89, 1.93, 1.97, 2.00, 1.99],
+        H100: [2.99, 3.05, 3.12, 3.20, 3.28, 3.36, 3.45, 3.55, 3.65, 3.75, 3.88, 3.85, 3.83],
+        H200: [4.25, 4.35, 4.45, 4.55, 4.65, 4.75, 4.85, 4.92, 5.02, 5.18, 5.38, 5.42, 5.46],
+        B200: [5.44, 5.75, 6.05, 6.35, 6.65, 7.00, 7.35, 7.75, 8.05, 8.20, 8.35, 8.25, 8.45],
+        B300: [5.95, 6.40, 6.90, 7.45, 8.00, 8.55, 9.05, 9.45, 9.95, 10.50, 10.95, 10.80, 10.86]
+      };
+
+      // -----------------------------------------------------------------------
+      // 2. APPLICATION STATE
+      // -----------------------------------------------------------------------
+      const state = {
+        weeklySeries: JSON.parse(JSON.stringify(DEFAULT_WEEKLY)),
+        sourceType: 'embedded', // 'github' | 'embedded' | 'local'
+        cloudMode: 'tier',      // 'tier' | 'equal'
+        genWeights: { A100: 5, H100: 15, H200: 20, B200: 25, B300: 35 },
+        pilWeights: { p1: 50, p2: 30, p3: 20 },
+        metricA: 'tightness',   // 'tightness' | 'p1' | 'p2' | 'p3'
+        visibleA: { COMPOSITE: true, A100: true, H100: true, H200: true, B200: true, B300: true },
+        modeC: 'multiple',      // 'multiple' | 'absolute'
+        sortCol: 'tightness',
+        sortDir: 'desc'
+      };
+
+      let weeklyChart = null;
+      let pillarChart = null;
+      let tcoChart = null;
+
+      // -----------------------------------------------------------------------
+      // 3. LIVE GITHUB AUTO-FETCH & STATUS INDICATOR
+      // -----------------------------------------------------------------------
+      function setDataSourceBadge(type, detailText) {
+        state.sourceType = type;
+        const badge = document.getElementById('dataSourceBadge');
+        const dot = document.getElementById('dataSourceDot');
+        const txt = document.getElementById('dataSourceText');
+
+        badge.className = 'inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[#111827] border';
+        dot.className = 'w-2 h-2 rounded-full';
+
+        if (type === 'github') {
+          badge.classList.add('text-emerald-300', 'border-emerald-500/40');
+          dot.classList.add('bg-emerald-400', 'animate-pulse');
+        } else if (type === 'local') {
+          badge.classList.add('text-sky-300', 'border-sky-500/40');
+          dot.classList.add('bg-sky-400');
+        } else {
+          badge.classList.add('text-amber-300', 'border-amber-500/35');
+          dot.classList.add('bg-amber-400');
+        }
+        txt.textContent = detailText;
+      }
+
+      function buildCandidateUrls() {
+        const urls = [];
+        const ts = Date.now();
+        const host = window.location.hostname || '';
+        const proto = window.location.protocol || '';
+
+        if (host.endsWith('.github.io')) {
+          const user = host.split('.')[0];
+          const pathParts = window.location.pathname.split('/').filter(Boolean);
+          const repo = pathParts.length > 0 ? pathParts[0] : `${user}.github.io`;
+          urls.push({
+            url: `https://raw.githubusercontent.com/${user}/${repo}/main/data/tightness_index.csv?t=${ts}`,
+            label: 'Live GitHub CSV'
+          });
+        }
+
+        if (proto === 'http:' || proto === 'https:') {
+          urls.push({
+            url: `./data/tightness_index.csv?t=${ts}`,
+            label: 'Live Hosted CSV'
+          });
+        }
+        return urls;
+      }
+
+      async function fetchLiveCsv(isManualClick = false) {
+        const icon = document.getElementById('refreshIcon');
+        const btnText = document.getElementById('refreshBtnText');
+        const btn = document.getElementById('refreshLiveBtn');
+
+        btn.disabled = true;
+        icon.classList.add('animate-spin');
+        btnText.textContent = 'Refreshing...';
+
+        const candidates = buildCandidateUrls();
+        let loaded = false;
+
+        for (const item of candidates) {
+          try {
+            const resp = await fetch(item.url, { cache: 'no-store' });
+            if (!resp.ok) continue;
+            const csvText = await resp.text();
+            const parsed = parseV3Csv(csvText);
+
+            state.weeklySeries = parsed;
+            const latestDate = parsed[parsed.length - 1].date;
+            const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            setDataSourceBadge('github', `${item.label} • Updated ${latestDate} (${nowTime})`);
+            updateAll();
+
+            if (isManualClick) {
+              showBanner(`Refreshed ${parsed.length} dates from ${item.label} (latest: ${latestDate}).`, 'success');
+            }
+            loaded = true;
+            break;
+          } catch (_) {
+            // Silently try next fallback URL
+          }
+        }
+
+        if (!loaded) {
+          if (state.sourceType !== 'local') {
+            setDataSourceBadge('embedded', 'Embedded Snapshot (Dec 5, 2026)');
+          }
+          if (isManualClick) {
+            showBanner('Live CSV not reachable yet (opened locally or before first GitHub Action run). Showing embedded Dec 5, 2026 baseline.', 'info');
+          }
+        }
+
+        icon.classList.remove('animate-spin');
+        btnText.textContent = 'Refresh Live Data';
+        btn.disabled = false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 4. MATH, WOW DELTA & REGIME HELPERS
+      // -----------------------------------------------------------------------
+      function getNormGenWeights() {
+        const sum = GPU_KEYS.reduce((a, k) => a + state.genWeights[k], 0);
+        const out = {};
+        GPU_KEYS.forEach((k) => {
+          out[k] = sum > 0 ? state.genWeights[k] / sum : 0.2;
+        });
+        return out;
+      }
+
+      function getNormPilWeights() {
+        const { p1, p2, p3 } = state.pilWeights;
+        const sum = p1 + p2 + p3;
+        if (sum <= 0) return { p1: 1 / 3, p2: 1 / 3, p3: 1 / 3 };
+        return { p1: p1 / sum, p2: p2 / sum, p3: p3 / sum };
+      }
+
+      function getP1(skuPt, overrideMode = null) {
+        if (!skuPt) return null;
+        const mode = overrideMode || state.cloudMode;
+        return mode === 'tier' ? skuPt.p1Tier : skuPt.p1Equal;
+      }
+
+      function calcSkuTightness(skuPt, pw, overrideMode = null) {
+        if (!skuPt) return null;
+        const p1 = getP1(skuPt, overrideMode);
+        return p1 * pw.p1 + skuPt.p2 * pw.p2 + skuPt.p3 * pw.p3;
+      }
+
+      function calcCompositeMetric(ptObj, gw, pw, metric, overrideMode = null) {
+        let sum = 0;
+        let wSum = 0;
+        GPU_KEYS.forEach((k) => {
+          const s = ptObj[k];
+          if (!s) return;
+          let val = null;
+          if (metric === 'tightness') val = calcSkuTightness(s, pw, overrideMode);
+          else if (metric === 'p1') val = getP1(s, overrideMode);
+          else val = s[metric];
+          if (typeof val === 'number' && !Number.isNaN(val)) {
+            sum += val * gw[k];
+            wSum += gw[k];
+          }
+        });
+        return wSum > 0 ? sum / wSum : null;
+      }
+
+      // Finds the observation closest to ~7 days prior to the latest date
+      function findWoWBaseline(series) {
+        if (series.length < 2) return series[0];
+        const latest = series[series.length - 1];
+        const latestMs = Date.parse(latest.date);
+        if (Number.isNaN(latestMs)) return series[series.length - 2];
+
+        const targetMs = latestMs - 7 * 86400000;
+        let best = series[series.length - 2];
+        let bestDiff = Infinity;
+
+        for (let i = series.length - 2; i >= 0; i--) {
+          const ms = Date.parse(series[i].date);
+          if (Number.isNaN(ms)) continue;
+          const diff = Math.abs(ms - targetMs);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            best = series[i];
+          }
+        }
+        return best;
+      }
+
+      function getRegime(score) {
+        if (score >= 80) return { label: 'Extreme Tightness', rank: 4, text: 'text-[#ef4444]', badge: 'bg-[#ef4444]/15 text-[#ef4444] border-[#ef4444]/35' };
+        if (score >= 60) return { label: 'Tight / Scarcity', rank: 3, text: 'text-[#f97316]', badge: 'bg-[#f97316]/15 text-[#f97316] border-[#f97316]/35' };
+        if (score >= 40) return { label: 'Balanced / Firm', rank: 2, text: 'text-[#eab308]', badge: 'bg-[#eab308]/15 text-[#eab308] border-[#eab308]/35' };
+        return { label: 'Loose / Oversupply', rank: 1, text: 'text-[#22c55e]', badge: 'bg-[#22c55e]/15 text-[#22c55e] border-[#22c55e]/35' };
+      }
+
+      function showBanner(msg, type = 'success') {
+        const banner = document.getElementById('statusBanner');
+        const dot = document.getElementById('statusBannerDot');
+        const text = document.getElementById('statusBannerMsg');
+        banner.className = 'rounded-xl px-4 py-3 text-sm border flex items-center justify-between gap-3';
+        dot.className = 'w-2 h-2 rounded-full';
+
+        if (type === 'error') {
+          banner.classList.add('bg-[#ef4444]/10', 'border-[#ef4444]/30', 'text-[#ef4444]');
+          dot.classList.add('bg-[#ef4444]');
+        } else if (type === 'info') {
+          banner.classList.add('bg-amber-500/10', 'border-amber-500/30', 'text-amber-300');
+          dot.classList.add('bg-amber-400');
+        } else {
+          banner.classList.add('bg-[#22c55e]/10', 'border-[#22c55e]/30', 'text-[#22c55e]');
+          dot.classList.add('bg-[#22c55e]');
+        }
+        text.textContent = msg;
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. CHART.JS PLUGINS (SHADED BANDS & DASHED REFERENCE LINES)
+      // -----------------------------------------------------------------------
+      const regimeBandsPlugin = {
+        id: 'regimeBands',
+        beforeDraw(chart) {
+          if (state.metricA !== 'tightness') return;
+          const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+          const bands = [
+            { min: 0, max: 40, color: 'rgba(34, 197, 94, 0.06)' },
+            { min: 40, max: 60, color: 'rgba(234, 179, 8, 0.06)' },
+            { min: 60, max: 80, color: 'rgba(249, 115, 22, 0.07)' },
+            { min: 80, max: 100, color: 'rgba(239, 68, 68, 0.08)' }
+          ];
+          ctx.save();
+          bands.forEach((b) => {
+            const yTop = y.getPixelForValue(b.max);
+            const yBot = y.getPixelForValue(b.min);
+            ctx.fillStyle = b.color;
+            ctx.fillRect(left, yTop, right - left, yBot - yTop);
+          });
+          ctx.restore();
+        }
+      };
+
+      function createRefLinesPlugin(lines) {
+        return {
+          id: 'refLines_' + Math.random().toString(36).slice(2, 7),
+          afterDatasetsDraw(chart) {
+            const { ctx, chartArea: { left, right }, scales: { y } } = chart;
+            ctx.save();
+            lines.forEach((ln) => {
+              const py = y.getPixelForValue(ln.value);
+              ctx.strokeStyle = ln.color;
+              ctx.lineWidth = 1.4;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(left, py);
+              ctx.lineTo(right, py);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.fillStyle = ln.color;
+              ctx.font = '600 10px JetBrains Mono, monospace';
+              ctx.textAlign = 'right';
+              ctx.fillText(ln.label, right - 6, py - 5);
+            });
+            ctx.restore();
+          }
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. CHART 1 — WEEKLY TIGHTNESS INDEX TIME SERIES
+      // -----------------------------------------------------------------------
+      function renderWeeklyChart(gw, pw) {
+        const series = state.weeklySeries;
+        const labels = series.map((d) => d.label);
+        const metric = state.metricA;
+
+        const compositeLabelMap = {
+          tightness: 'Composite Tightness',
+          p1: 'Composite Scarcity',
+          p2: 'Composite 30D Momentum',
+          p3: 'Composite TCO Anchor'
+        };
+
+        const yTitleMap = {
+          tightness: 'Composite Tightness (0–100)',
+          p1: state.cloudMode === 'tier' ? 'P1: Cloud-Tier Scarcity (%)' : 'P1: Equal-Weighted Scarcity (%)',
+          p2: 'P2: 30D Price & Depth Momentum (0–100)',
+          p3: 'P3: Price-to-TCO Anchor (0–100)'
+        };
+
+        const datasets = [
+          {
+            key: 'COMPOSITE',
+            label: compositeLabelMap[metric] || 'Composite Tightness',
+            data: series.map((ptObj) => {
+              const v = calcCompositeMetric(ptObj, gw, pw, metric);
+              return v !== null ? Number(v.toFixed(2)) : null;
+            }),
+            borderColor: '#76b900',
+            backgroundColor: 'rgba(118, 185, 0, 0.12)',
+            borderWidth: 3.5,
+            pointRadius: series.map((ptObj) => (ptObj.milestone ? 5.5 : series.length > 35 ? 1.5 : 2.5)),
+            pointHoverRadius: 7,
+            pointBackgroundColor: '#76b900',
+            pointBorderColor: '#0b0f17',
+            pointBorderWidth: 1.5,
+            tension: 0.25,
+            hidden: !state.visibleA.COMPOSITE
+          }
+        ];
+
+        ['B300', 'B200', 'H200', 'H100', 'A100'].forEach((k) => {
+          datasets.push({
+            key: k,
+            label: GPU_META[k].name,
+            data: series.map((ptObj) => {
+              const s = ptObj[k];
+              if (!s) return null;
+              let v = null;
+              if (metric === 'tightness') v = calcSkuTightness(s, pw);
+              else if (metric === 'p1') v = getP1(s);
+              else v = s[metric];
+              return v !== null ? Number(v.toFixed(2)) : null;
+            }),
+            borderColor: GPU_META[k].color,
+            backgroundColor: GPU_META[k].color,
+            borderWidth: 1.9,
+            pointRadius: series.length > 35 ? 1 : 2,
+            pointHoverRadius: 5,
+            tension: 0.25,
+            hidden: !state.visibleA[k]
+          });
+        });
+
+        const chartPlugins = [regimeBandsPlugin];
+        if (metric === 'p2') {
+          chartPlugins.push(
+            createRefLinesPlugin([
+              { value: 50, color: 'rgba(148, 163, 184, 0.85)', label: '50 Neutral Momentum' }
+            ])
+          );
+        }
+
+        const ctx = document.getElementById('weeklyTimeSeriesChart').getContext('2d');
+        if (weeklyChart) weeklyChart.destroy();
+
+        weeklyChart = new Chart(ctx, {
+          type: 'line',
+          plugins: chartPlugins,
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#0b0f17',
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                borderColor: '#334155',
+                borderWidth: 1,
+                padding: 12,
+                cornerRadius: 10,
+                callbacks: {
+                  title: (items) => {
+                    const ptObj = series[items[0].dataIndex];
+                    return ptObj.milestone ? `${ptObj.label}  •  ${ptObj.milestone}` : ptObj.label;
+                  },
+                  label: (ctx) => {
+                    const val = ctx.parsed.y;
+                    if (val === null || Number.isNaN(val)) return null;
+                    if (metric === 'p1') return ` ${ctx.dataset.label}: ${val.toFixed(1)}%`;
+                    return ` ${ctx.dataset.label}: ${val.toFixed(1)} / 100`;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(148, 163, 184, 0.07)' },
+                ticks: { color: '#94a3b8', font: { size: 11 }, maxTicksLimit: 12 }
+              },
+              y: {
+                min: 0,
+                max: 100,
+                grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                ticks: {
+                  color: '#94a3b8',
+                  font: { size: 11 },
+                  callback: (v) => (metric === 'p1' ? `${v}%` : v)
+                },
+                title: {
+                  display: true,
+                  text: yTitleMap[metric],
+                  color: '#64748b',
+                  font: { size: 11, weight: '600' }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 7. CHART 2 — PILLAR DECOMPOSITION GROUPED BAR CHART
+      // -----------------------------------------------------------------------
+      function renderPillarBarChart(latest, pw) {
+        const ctx = document.getElementById('pillarBarChart').getContext('2d');
+        if (pillarChart) pillarChart.destroy();
+
+        const refPlugin = createRefLinesPlugin([
+          { value: 60, color: 'rgba(249, 115, 22, 0.85)', label: '60 Tight' },
+          { value: 80, color: 'rgba(239, 68, 68, 0.85)', label: '80 Extreme' }
+        ]);
+
+        pillarChart = new Chart(ctx, {
+          type: 'bar',
+          plugins: [refPlugin],
+          data: {
+            labels: GPU_KEYS.map((k) => GPU_META[k].name),
+            datasets: [
+              {
+                label: 'Composite',
+                data: GPU_KEYS.map((k) => Number((calcSkuTightness(latest[k], pw) || 0).toFixed(2))),
+                backgroundColor: '#76b900',
+                borderRadius: 4
+              },
+              {
+                label: 'P1 Scarcity',
+                data: GPU_KEYS.map((k) => (latest[k] ? getP1(latest[k]) : 0)),
+                backgroundColor: '#38bdf8',
+                borderRadius: 4
+              },
+              {
+                label: 'P2 30D Mom.',
+                data: GPU_KEYS.map((k) => (latest[k] ? latest[k].p2 : 0)),
+                backgroundColor: '#a855f7',
+                borderRadius: 4
+              },
+              {
+                label: 'P3 TCO Anchor',
+                data: GPU_KEYS.map((k) => (latest[k] ? latest[k].p3 : 0)),
+                backgroundColor: '#f97316',
+                borderRadius: 4
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'top',
+                align: 'start',
+                labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
+              },
+              tooltip: {
+                backgroundColor: '#0b0f17',
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                borderColor: '#334155',
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 10
+              }
+            },
+            scales: {
+              x: {
+                grid: { display: false },
+                ticks: { color: '#e2e8f0', font: { size: 11, weight: '600' } }
+              },
+              y: {
+                min: 0,
+                max: 100,
+                grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                ticks: { color: '#94a3b8', font: { size: 11 } }
+              }
+            }
+          }
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 8. CHART 3 — 12-MONTH MEDIAN PRICE VS. BREAKEVEN TCO
+      // -----------------------------------------------------------------------
+      function renderTcoTrendChart() {
+        const isMult = state.modeC === 'multiple';
+        const datasets = ['B300', 'B200', 'H200', 'H100', 'A100'].map((k) => {
+          const tco = GPU_META[k].tco;
+          const data = isMult
+            ? MONTHLY_PRICES[k].map((p) => Number((p / tco).toFixed(2)))
+            : MONTHLY_PRICES[k];
+          return {
+            label: GPU_META[k].name,
+            data,
+            borderColor: GPU_META[k].color,
+            backgroundColor: GPU_META[k].color,
+            borderWidth: k === 'B300' ? 2.8 : 1.9,
+            pointRadius: 2.5,
+            pointHoverRadius: 5,
+            tension: 0.25
+          };
+        });
+
+        const plugins = isMult
+          ? [createRefLinesPlugin([{ value: 1.0, color: 'rgba(148, 163, 184, 0.75)', label: '1.0× Breakeven TCO' }])]
+          : [];
+
+        const ctx = document.getElementById('tcoTrendChart').getContext('2d');
+        if (tcoChart) tcoChart.destroy();
+
+        tcoChart = new Chart(ctx, {
+          type: 'line',
+          plugins,
+          data: { labels: MONTHLY_PRICES.labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+              legend: {
+                position: 'top',
+                align: 'start',
+                labels: { color: '#cbd5e1', usePointStyle: true, boxWidth: 8, font: { size: 11 } }
+              },
+              tooltip: {
+                backgroundColor: '#0b0f17',
+                titleColor: '#f8fafc',
+                bodyColor: '#cbd5e1',
+                borderColor: '#334155',
+                borderWidth: 1,
+                padding: 10,
+                cornerRadius: 10,
+                callbacks: {
+                  label: (ctx) =>
+                    isMult
+                      ? ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(2)}× TCO`
+                      : ` ${ctx.dataset.label}: $${ctx.parsed.y.toFixed(2)}/hr`
+                }
+              }
+            },
+            scales: {
+              x: {
+                grid: { color: 'rgba(148, 163, 184, 0.07)' },
+                ticks: { color: '#94a3b8', font: { size: 11 } }
+              },
+              y: {
+                min: isMult ? 0.8 : 0,
+                grid: { color: 'rgba(148, 163, 184, 0.08)' },
+                ticks: {
+                  color: '#94a3b8',
+                  font: { size: 11 },
+                  callback: (v) => (isMult ? `${v.toFixed(1)}×` : `$${v}`)
+                },
+                title: {
+                  display: true,
+                  text: isMult ? 'TCO Multiple (Median ÷ 3Y Breakeven)' : 'Median On-Demand Rate ($/GPU-hr)',
+                  color: '#64748b',
+                  font: { size: 11, weight: '600' }
+                }
+              }
+            }
+          }
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 9. MASTER UPDATE (KPIS, SLIDERS, TABLE, CHARTS)
+      // -----------------------------------------------------------------------
+      function updateAll() {
+        const gw = getNormGenWeights();
+        const pw = getNormPilWeights();
+        const series = state.weeklySeries;
+        const latest = series[series.length - 1];
+        const prevWoW = findWoWBaseline(series);
+
+        document.getElementById('timeSeriesCountBadge').textContent = `${series.length} Data Points`;
+
+        // Slider labels
+        GPU_KEYS.forEach((k) => {
+          document.getElementById(`genLbl${k}`).textContent = `${(gw[k] * 100).toFixed(1)}%`;
+        });
+        document.getElementById('pilLblP1').textContent = `${(pw.p1 * 100).toFixed(1)}%`;
+        document.getElementById('pilLblP2').textContent = `${(pw.p2 * 100).toFixed(1)}%`;
+        document.getElementById('pilLblP3').textContent = `${(pw.p3 * 100).toFixed(1)}%`;
+
+        // KPI 1: Composite
+        const compCurr = calcCompositeMetric(latest, gw, pw, 'tightness') || 0;
+        const compPrev = calcCompositeMetric(prevWoW, gw, pw, 'tightness') || compCurr;
+        const compWoW = compCurr - compPrev;
+        const compRegime = getRegime(compCurr);
+
+        document.getElementById('kpiCompositeScore').textContent = compCurr.toFixed(1);
+        const wowEl = document.getElementById('kpiCompositeWoW');
+        wowEl.textContent = `${compWoW >= 0 ? '+' : ''}${compWoW.toFixed(1)} pts WoW`;
+        wowEl.className =
+          compWoW >= 0
+            ? 'ml-auto text-xs font-mono font-bold text-[#ef4444] bg-[#ef4444]/10 px-2 py-0.5 rounded-md'
+            : 'ml-auto text-xs font-mono font-bold text-[#22c55e] bg-[#22c55e]/10 px-2 py-0.5 rounded-md';
+
+        const badgeEl = document.getElementById('kpiRegimeBadge');
+        badgeEl.textContent = compRegime.label;
+        badgeEl.className = `inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${compRegime.badge}`;
+
+        document.getElementById('kpiModeLabel').textContent =
+          state.cloudMode === 'tier' ? 'Cloud-Tier (5×/2×/1×)' : 'Equal-Weighted (1×/1×/1×)';
+        document.getElementById('kpiDateLabel').textContent = latest.label;
+        document.getElementById('tableDateBadge').textContent = latest.label;
+
+        // KPI 2: B300
+        const b300Score = calcSkuTightness(latest.B300, pw) || 0;
+        const b300Reg = getRegime(b300Score);
+        document.getElementById('kpiB300Score').textContent = b300Score.toFixed(1);
+        document.getElementById('kpiB300Badge').textContent = b300Reg.label;
+        document.getElementById('kpiB300Tco').textContent = `${(latest.B300 ? latest.B300.tcoMult : 0).toFixed(2)}×`;
+        document.getElementById('kpiB300P1').textContent = `${(getP1(latest.B300) || 0).toFixed(1)}%`;
+
+        // KPI 3: Cloud-Tier Weighting Impact
+        const compTier = calcCompositeMetric(latest, gw, pw, 'tightness', 'tier') || 0;
+        const compEqual = calcCompositeMetric(latest, gw, pw, 'tightness', 'equal') || 0;
+        const tierDelta = compTier - compEqual;
+        document.getElementById('kpiTierDelta').textContent = `${tierDelta >= 0 ? '+' : ''}${tierDelta.toFixed(1)} pts`;
+        const b200Delta = latest.B200 ? latest.B200.p1Tier - latest.B200.p1Equal : 0;
+        const b300Delta = latest.B300 ? latest.B300.p1Tier - latest.B300.p1Equal : 0;
+        document.getElementById('kpiB200TierDelta').textContent = `${b200Delta >= 0 ? '+' : ''}${b200Delta.toFixed(1)} pts`;
+        document.getElementById('kpiB300TierDelta').textContent = `${b300Delta >= 0 ? '+' : ''}${b300Delta.toFixed(1)} pts`;
+
+        // KPI 4: Reliability Pillar Split
+        const p1Pct = Math.round(pw.p1 * 100);
+        const p2Pct = Math.round(pw.p2 * 100);
+        const p3Pct = 100 - p1Pct - p2Pct;
+        document.getElementById('kpiPillarSplit').textContent = `${p1Pct} / ${p2Pct} / ${p3Pct}`;
+        document.getElementById('kpiObservablePct').textContent = `${p1Pct + p2Pct}%`;
+        document.getElementById('kpiAnchorPct').textContent = `${p3Pct}%`;
+
+        // Table Rows
+        const rows = GPU_KEYS.map((k) => {
+          const s = latest[k] || { p1Tier: 0, p1Equal: 0, p2: 0, p3: 0, med: 0, tcoMult: 0, move30d: 0 };
+          const p1Val = getP1(s) || 0;
+          const tightness = calcSkuTightness(s, pw) || 0;
+          const reg = getRegime(tightness);
+          return {
+            key: k,
+            name: GPU_META[k].name,
+            arch: GPU_META[k].arch,
+            color: GPU_META[k].color,
+            genWeight: gw[k] * 100,
+            tightness,
+            p1: p1Val,
+            p2: s.p2,
+            p3: s.p3,
+            median: s.med,
+            tcoMult: s.tcoMult,
+            move30d: s.move30d,
+            regimeLabel: reg.label,
+            regimeRank: reg.rank,
+            regimeBadge: reg.badge,
+            regimeText: reg.text
+          };
+        });
+
+        const dir = state.sortDir === 'asc' ? 1 : -1;
+        rows.sort((a, b) => {
+          const va = a[state.sortCol];
+          const vb = b[state.sortCol];
+          if (typeof va === 'string') return va.localeCompare(vb) * dir;
+          return (va - vb) * dir;
+        });
+
+        document.getElementById('breakdownBody').innerHTML = rows
+          .map(
+            (r) => `
+            <tr class="hover:bg-slate-800/40 transition-colors">
+              <td class="py-3 px-3.5">
+                <div class="flex items-center gap-2">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.color}"></span>
+                  <div>
+                    <div class="font-bold text-white">${r.name}</div>
+                    <div class="text-[10px] text-slate-400">${r.arch}</div>
+                  </div>
+                </div>
+              </td>
+              <td class="py-3 px-2.5 text-right font-mono text-slate-300">${r.genWeight.toFixed(1)}%</td>
+              <td class="py-3 px-2.5 text-right font-mono font-extrabold ${r.regimeText}">${r.tightness.toFixed(1)}</td>
+              <td class="py-3 px-2.5 text-right font-mono text-slate-200">${r.p1.toFixed(1)}%</td>
+              <td class="py-3 px-2.5 text-right font-mono text-slate-200">${r.p2.toFixed(1)}</td>
+              <td class="py-3 px-2.5 text-right font-mono text-slate-200">${r.p3.toFixed(1)}</td>
+              <td class="py-3 px-2.5 text-right font-mono text-white font-semibold">$${r.median.toFixed(2)}</td>
+              <td class="py-3 px-2.5 text-right font-mono font-bold ${r.tcoMult >= 1.7 ? 'text-[#ef4444]' : r.tcoMult >= 1.4 ? 'text-[#f97316]' : 'text-[#22c55e]'}">${r.tcoMult.toFixed(2)}&times;</td>
+              <td class="py-3 px-2.5 text-right font-mono font-semibold ${r.move30d > 0 ? 'text-[#ef4444]' : r.move30d < 0 ? 'text-[#22c55e]' : 'text-slate-400'}">${r.move30d > 0 ? '+' : ''}${r.move30d.toFixed(1)}%</td>
+              <td class="py-3 px-3.5">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${r.regimeBadge}">${r.regimeLabel}</span>
+              </td>
+            </tr>`
+          )
+          .join('');
+
+        // Pinned COMPOSITE Footer
+        const compP1 = calcCompositeMetric(latest, gw, pw, 'p1') || 0;
+        const compP2 = calcCompositeMetric(latest, gw, pw, 'p2') || 0;
+        const compP3 = calcCompositeMetric(latest, gw, pw, 'p3') || 0;
+        const compTcoMult = calcCompositeMetric(latest, gw, pw, 'tcoMult') || 0;
+        const compMove30d = calcCompositeMetric(latest, gw, pw, 'move30d') || 0;
+
+        document.getElementById('breakdownFoot').innerHTML = `
+          <tr>
+            <td class="py-3.5 px-3.5 text-[#76b900] font-bold">COMPOSITE</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-white">100.0%</td>
+            <td class="py-3.5 px-2.5 text-right font-mono font-extrabold text-white">${compCurr.toFixed(1)}</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-slate-200">${compP1.toFixed(1)}%</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-slate-200">${compP2.toFixed(1)}</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-slate-200">${compP3.toFixed(1)}</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-slate-500">&mdash;</td>
+            <td class="py-3.5 px-2.5 text-right font-mono text-[#f97316] font-bold">${compTcoMult.toFixed(2)}&times;</td>
+            <td class="py-3.5 px-2.5 text-right font-mono font-semibold ${compMove30d > 0 ? 'text-[#ef4444]' : 'text-[#22c55e]'}">${compMove30d > 0 ? '+' : ''}${compMove30d.toFixed(1)}%</td>
+            <td class="py-3.5 px-3.5">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${compRegime.badge}">${compRegime.label}</span>
+            </td>
+          </tr>
+        `;
+
+        renderWeeklyChart(gw, pw);
+        renderPillarBarChart(latest, pw);
+      }
+
+      // -----------------------------------------------------------------------
+      // 10. EXACT v3 CSV PARSER & SAMPLE DOWNLOADER
+      // -----------------------------------------------------------------------
+      function parseV3Csv(csvText) {
+        const lines = csvText.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        if (lines.length < 2) throw new Error('CSV file is empty.');
+
+        const headers = lines[0].split(',').map((h) => h.trim().replace(/^"|"$/g, '').toLowerCase());
+        const idx = (n) => headers.indexOf(n);
+
+        const iDate = idx('date');
+        const iGpu = idx('gpu_model');
+        const iP1Tier = idx('p1_tier_scarcity');
+        const iP1Equal = idx('p1_equal_scarcity');
+        const iP2 = idx('p2_momentum_30d');
+        const iP3 = idx('p3_tco_anchor');
+        const iMed = idx('median_usd_hr');
+        const iMult = idx('tco_multiple');
+        const iM30 = idx('price_30d_pct');
+
+        if ([iDate, iGpu, iP1Tier, iP2, iP3].includes(-1)) {
+          throw new Error('Missing required v3 columns: date, gpu_model, p1_tier_scarcity, p2_momentum_30d, p3_tco_anchor.');
+        }
+
+        const byDate = new Map();
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+          if (cols.length <= Math.max(iDate, iGpu, iP1Tier, iP2, iP3)) continue;
+
+          const date = cols[iDate];
+          const rawGpu = cols[iGpu].toUpperCase();
+          if (rawGpu === 'COMPOSITE') continue;
+
+          let key = null;
+          if (rawGpu.includes('A100')) key = 'A100';
+          else if (rawGpu.includes('H100')) key = 'H100';
+          else if (rawGpu.includes('H200')) key = 'H200';
+          else if (rawGpu.includes('B200')) key = 'B200';
+          else if (rawGpu.includes('B300')) key = 'B300';
+          if (!key) continue;
+
+          const p1Tier = parseFloat(cols[iP1Tier]);
+          const p1Equal = iP1Equal !== -1 && cols[iP1Equal] !== '' ? parseFloat(cols[iP1Equal]) : p1Tier;
+          const p2 = parseFloat(cols[iP2]);
+          const p3 = parseFloat(cols[iP3]);
+          if (Number.isNaN(p1Tier) || Number.isNaN(p2) || Number.isNaN(p3)) continue;
+
+          const med = iMed !== -1 && cols[iMed] !== '' ? parseFloat(cols[iMed]) : GPU_META[key].tco;
+          const mult = iMult !== -1 && cols[iMult] !== '' ? parseFloat(cols[iMult]) : med / GPU_META[key].tco;
+          const m30 = iM30 !== -1 && cols[iM30] !== '' ? parseFloat(cols[iM30]) : 0;
+
+          if (!byDate.has(date)) {
+            byDate.set(date, { date, label: date, milestone: '' });
+          }
+          byDate.get(date)[key] = {
+            p1Tier,
+            p1Equal: Number.isNaN(p1Equal) ? p1Tier : p1Equal,
+            p2,
+            p3,
+            med: Number.isNaN(med) ? GPU_META[key].tco : med,
+            tcoMult: Number.isNaN(mult) ? 1.0 : mult,
+            move30d: Number.isNaN(m30) ? 0 : m30
+          };
+        }
+
+        const parsed = Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+        if (parsed.length === 0) throw new Error('No valid GPU rows found in CSV.');
+        return parsed;
+      }
+
+      function downloadSampleV3Csv() {
+        const gw = getNormGenWeights();
+        const pw = getNormPilWeights();
+        const header = 'date,gpu_model,weight,tightness_score,p1_tier_scarcity,p1_equal_scarcity,p2_momentum_30d,p3_tco_anchor,median_usd_hr,tco_multiple,price_30d_pct';
+        const lines = [header];
+
+        state.weeklySeries.forEach((row) => {
+          GPU_KEYS.forEach((k) => {
+            const s = row[k];
+            if (!s) return;
+            const score = calcSkuTightness(s, pw, 'tier').toFixed(2);
+            lines.push(
+              `${row.date},${GPU_META[k].name},${gw[k].toFixed(2)},${score},${s.p1Tier.toFixed(2)},${s.p1Equal.toFixed(2)},${s.p2.toFixed(2)},${s.p3.toFixed(2)},${s.med.toFixed(2)},${s.tcoMult.toFixed(2)},${s.move30d.toFixed(2)}`
+            );
+          });
+          const compScore = calcCompositeMetric(row, gw, pw, 'tightness', 'tier').toFixed(2);
+          const compP1T = calcCompositeMetric(row, gw, pw, 'p1', 'tier').toFixed(2);
+          const compP1E = calcCompositeMetric(row, gw, pw, 'p1', 'equal').toFixed(2);
+          const compP2 = calcCompositeMetric(row, gw, pw, 'p2', 'tier').toFixed(2);
+          const compP3 = calcCompositeMetric(row, gw, pw, 'p3', 'tier').toFixed(2);
+          const compMult = calcCompositeMetric(row, gw, pw, 'tcoMult', 'tier').toFixed(2);
+          const compM30 = calcCompositeMetric(row, gw, pw, 'move30d', 'tier').toFixed(2);
+          lines.push(
+            `${row.date},COMPOSITE,1.00,${compScore},${compP1T},${compP1E},${compP2},${compP3},,${compMult},${compM30}`
+          );
+        });
+
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'tightness_index_v3_sample.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showBanner('Downloaded sample v3 CSV (tightness_index_v3_sample.csv).', 'success');
+      }
+
+      // -----------------------------------------------------------------------
+      // 11. EVENT LISTENERS
+      // -----------------------------------------------------------------------
+      document.getElementById('refreshLiveBtn').addEventListener('click', () => fetchLiveCsv(true));
+
+      document.querySelectorAll('.cloud-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.cloudMode = btn.dataset.cloudmode;
+          document.querySelectorAll('.cloud-mode-btn').forEach((b) => {
+            b.className = 'cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer';
+          });
+          btn.className = 'cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#76b900]/20 text-[#76b900] border border-[#76b900]/35 transition-colors cursor-pointer';
+          updateAll();
+        });
+      });
+
+      GPU_KEYS.forEach((k) => {
+        document.getElementById(`genSlider${k}`).addEventListener('input', (e) => {
+          state.genWeights[k] = Number(e.target.value);
+          updateAll();
+        });
+      });
+
+      [
+        { id: 'pilSliderP1', key: 'p1' },
+        { id: 'pilSliderP2', key: 'p2' },
+        { id: 'pilSliderP3', key: 'p3' }
+      ].forEach(({ id, key }) => {
+        document.getElementById(id).addEventListener('input', (e) => {
+          state.pilWeights[key] = Number(e.target.value);
+          updateAll();
+        });
+      });
+
+      document.getElementById('resetDefaultsBtn').addEventListener('click', () => {
+        state.weeklySeries = JSON.parse(JSON.stringify(DEFAULT_WEEKLY));
+        state.cloudMode = 'tier';
+        state.genWeights = { A100: 5, H100: 15, H200: 20, B200: 25, B300: 35 };
+        state.pilWeights = { p1: 50, p2: 30, p3: 20 };
+
+        GPU_KEYS.forEach((k) => {
+          document.getElementById(`genSlider${k}`).value = state.genWeights[k];
+        });
+        document.getElementById('pilSliderP1').value = 50;
+        document.getElementById('pilSliderP2').value = 30;
+        document.getElementById('pilSliderP3').value = 20;
+
+        document.querySelectorAll('.cloud-mode-btn').forEach((b) => {
+          const active = b.dataset.cloudmode === 'tier';
+          b.className = active
+            ? 'cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#76b900]/20 text-[#76b900] border border-[#76b900]/35 transition-colors cursor-pointer'
+            : 'cloud-mode-btn px-3.5 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer';
+        });
+
+        setDataSourceBadge('embedded', 'Embedded Snapshot (Dec 5, 2026)');
+        showBanner('Reset to default Dec 5, 2026 embedded baseline and calibration weights.', 'success');
+        updateAll();
+      });
+
+      document.querySelectorAll('.metric-a-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.metricA = btn.dataset.metricA;
+          document.querySelectorAll('.metric-a-btn').forEach((b) => {
+            b.className = 'metric-a-btn px-3 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer';
+          });
+          btn.className = 'metric-a-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#76b900]/20 text-[#76b900] border border-[#76b900]/35 transition-colors cursor-pointer';
+          updateAll();
+        });
+      });
+
+      document.querySelectorAll('.series-a-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.seriesA;
+          state.visibleA[k] = !state.visibleA[k];
+          btn.classList.toggle('opacity-35', !state.visibleA[k]);
+          updateAll();
+        });
+      });
+
+      document.querySelectorAll('.mode-c-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.modeC = btn.dataset.modeC;
+          document.querySelectorAll('.mode-c-btn').forEach((b) => {
+            b.className = 'mode-c-btn px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors cursor-pointer';
+          });
+          btn.className = 'mode-c-btn px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#f97316]/20 text-[#f97316] border border-[#f97316]/35 transition-colors cursor-pointer';
+          renderTcoTrendChart();
+        });
+      });
+
+      document.querySelectorAll('.sort-th').forEach((th) => {
+        th.addEventListener('click', () => {
+          const col = th.dataset.sort;
+          if (state.sortCol === col) {
+            state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc';
+          } else {
+            state.sortCol = col;
+            state.sortDir = col === 'name' ? 'asc' : 'desc';
+          }
+          document.querySelectorAll('.sort-ind').forEach((el) => (el.textContent = ''));
+          th.querySelector('.sort-ind').innerHTML = state.sortDir === 'asc' ? '&uarr;' : '&darr;';
+          updateAll();
+        });
+      });
+
+      const methBtn = document.getElementById('toggleMethodologyBtn');
+      const methBody = document.getElementById('methodologyBody');
+      const methChev = document.getElementById('methodologyChevron');
+      methBtn.addEventListener('click', () => {
+        const isHidden = methBody.classList.toggle('hidden');
+        methBtn.setAttribute('aria-expanded', String(!isHidden));
+        methChev.classList.toggle('rotate-180', !isHidden);
+      });
+
+      const csvModal = document.getElementById('csvModal');
+      const openModal = () => csvModal.classList.remove('hidden');
+      const closeModal = () => csvModal.classList.add('hidden');
+      document.getElementById('openCsvModalBtn').addEventListener('click', openModal);
+      document.getElementById('closeCsvModalBtn').addEventListener('click', closeModal);
+      document.getElementById('cancelCsvModalBtn').addEventListener('click', closeModal);
+      csvModal.addEventListener('click', (e) => {
+        if (e.target === csvModal) closeModal();
+      });
+
+      document.getElementById('downloadSampleCsvBtn').addEventListener('click', downloadSampleV3Csv);
+
+      document.getElementById('csvFileInput').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = parseV3Csv(ev.target.result);
+            state.weeklySeries = parsed;
+            const latestDate = parsed[parsed.length - 1].date;
+            setDataSourceBadge('local', `Local CSV Loaded • ${file.name} (${latestDate})`);
+            closeModal();
+            showBanner(`Loaded ${parsed.length} historical points from "${file.name}".`, 'success');
+            updateAll();
+          } catch (err) {
+            closeModal();
+            showBanner(err.message || 'Failed to parse CSV.', 'error');
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('dismissBannerBtn').addEventListener('click', () => {
+        document.getElementById('statusBanner').classList.add('hidden');
+      });
+
+      // Initial Render + Automatic Live GitHub CSV Fetch
+      window.addEventListener('DOMContentLoaded', () => {
+        renderTcoTrendChart();
+        updateAll();
+        fetchLiveCsv(false);
+      });
+    })();
+  </script>
+</body>
+</html>
